@@ -1,0 +1,822 @@
+import os
+
+mobile_v8 = """<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>السيارة المجنونة 3D — طريق شيكو (v8)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Cairo', sans-serif;
+      background: #020617;
+      color: #fff;
+      touch-action: none;
+    }
+    #app {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(circle at top, #1e1b4b 0%, #020617 70%);
+    }
+    #canvas-wrap {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .hud-pill {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .touch-pad {
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+      background: rgba(2, 6, 23, 0.88);
+      border-top: 1.5px solid rgba(56, 189, 248, 0.35);
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.85fr 0.85fr;
+      gap: 8px;
+      z-index: 15;
+    }
+    .m-btn {
+      height: 62px;
+      border-radius: 18px;
+      font-size: 18px;
+      font-weight: 900;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.1;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.08s ease;
+    }
+    .m-btn:active, .m-btn.pressed {
+      transform: scale(0.94);
+      filter: brightness(1.18);
+    }
+    .btn-steer {
+      background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+      box-shadow: 0 4px 0 #1e3a8a;
+    }
+    .btn-jump {
+      background: linear-gradient(180deg, #a855f7 0%, #6d28d9 100%);
+      box-shadow: 0 4px 0 #3b0764;
+    }
+    .btn-turbo {
+      background: linear-gradient(180deg, #f59e0b 0%, #ec4899 100%);
+      box-shadow: 0 4px 0 #9d174d;
+    }
+    .neon-btn {
+      background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 50%, #06b6d4 100%);
+      border-bottom: 5px solid #312e81;
+      cursor: pointer;
+    }
+    .skin-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      border: 2.5px solid rgba(255,255,255,0.4);
+      cursor: pointer;
+    }
+    .skin-dot.active {
+      border-color: #fde047;
+      transform: scale(1.15);
+      box-shadow: 0 0 12px rgba(253, 224, 71, 0.75);
+    }
+  </style>
+</head>
+<body>
+  <audio id="bg-music" src="music.mp3" loop preload="auto"></audio>
+
+  <div id="app">
+    <div id="canvas-wrap">
+      <!-- شريط علوي شفاف -->
+      <div class="absolute top-0 left-0 right-0 z-10 flex items-start justify-between p-2.5 pointer-events-none" style="padding-top: calc(8px + env(safe-area-inset-top));">
+        <div class="flex flex-wrap gap-1.5 pointer-events-auto">
+          <div class="hud-pill text-amber-200">🪙 <span id="score-val">0</span></div>
+          <div class="hud-pill text-rose-200">❤️ <span id="lives-val">3</span></div>
+          <div class="hud-pill text-purple-200">🏁 <span id="stage-val">1</span></div>
+          <div class="hud-pill text-cyan-200">⚡ <span id="speed-val">1.0x</span></div>
+        </div>
+        <div class="flex gap-1.5 pointer-events-auto">
+          <button id="weather-btn" type="button" class="icon-btn" title="تبديل الجو">🌙</button>
+          <button id="music-btn" type="button" class="icon-btn" title="موسيقى">🎵</button>
+          <button id="sound-btn" type="button" class="icon-btn" title="مؤثرات">🔊</button>
+          <button id="pause-btn" type="button" class="icon-btn" title="إيقاف">⏸️</button>
+        </div>
+      </div>
+
+      <!-- مهمة الجولة + رسالة سريعة -->
+      <div class="absolute top-12 left-2 right-2 z-10 flex flex-col items-center gap-1 pointer-events-none">
+        <div id="mission-pill" class="hud-pill text-emerald-200 border-emerald-400/40">
+          🎯 مهمة: اجمع 150 عملة (<span id="mission-prog">0/150</span>)
+        </div>
+        <div id="status-msg" class="text-xs font-extrabold text-cyan-200 drop-shadow text-center">
+          اسحب يمين/يسار أو استخدم الأزرار • منحدرات قفز • زعيم كل 5 مراحل
+        </div>
+      </div>
+
+      <!-- شاشة البداية / النهاية -->
+      <div id="overlay-banner" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/88 backdrop-blur-sm text-center p-4">
+        <div class="text-4xl mb-1">🏎️🔥</div>
+        <h2 id="overlay-title" class="text-2xl font-black text-amber-300 mb-1">السيارة المجنونة — شيكو v8</h2>
+        <p id="overlay-sub" class="text-xs text-cyan-100 mb-3">أعلى نتيجة: <span id="best-val">0</span> 🪙 • شارة الإنجاز: <span id="badge-val">مبتدئ</span></p>
+
+        <div class="flex items-center gap-2 mb-3 bg-slate-900/80 px-3 py-2 rounded-2xl border border-white/10">
+          <span class="text-xs font-bold text-amber-200">لونك:</span>
+          <button type="button" class="skin-dot active" data-color="0xff2e93" data-emissive="0x1a0210" data-name="نيون وردي" style="background:#ff2e93"></button>
+          <button type="button" class="skin-dot" data-color="0x06b6d4" data-emissive="0x041a24" data-name="سماوي صاروخي" style="background:#06b6d4"></button>
+          <button type="button" class="skin-dot" data-color="0xf59e0b" data-emissive="0x260f02" data-name="ذهبي شيكو" style="background:#f59e0b"></button>
+          <button type="button" class="skin-dot" data-color="0x10b981" data-emissive="0x03261b" data-name="زمردي مجنون" style="background:#10b981"></button>
+          <button type="button" class="skin-dot" data-color="0xa855f7" data-emissive="0x1f0536" data-name="بنفسجي ملكي" style="background:#a855f7"></button>
+        </div>
+
+        <div class="w-full max-w-xs bg-slate-900/90 border border-amber-400/35 rounded-2xl p-2.5 mb-3 text-right">
+          <div class="text-xs font-black text-amber-300 mb-1 text-center">🏅 أعلى 5 جولات</div>
+          <ol id="leaderboard-list" class="space-y-0.5 text-xs font-bold text-cyan-100 pr-4 list-decimal">
+            <li class="text-slate-400">لا توجد جولات بعد</li>
+          </ol>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-2 items-center">
+          <button id="start-btn" type="button" class="neon-btn px-7 py-3 rounded-2xl text-lg font-black text-white">
+            ابدأ السباق 🚀
+          </button>
+          <button id="share-btn" type="button" class="px-4 py-3 rounded-2xl bg-sky-600/45 border border-sky-300/50 text-sm font-black cursor-pointer">
+            📤 تحدي واتساب
+          </button>
+          <input id="music-file" type="file" accept="audio/*" class="hidden" />
+          <button id="pick-music-btn" type="button" class="px-3 py-3 rounded-2xl bg-emerald-600/40 border border-emerald-400/50 text-sm font-black cursor-pointer">
+            📂 أغنية
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="touch-pad">
+      <button id="btn-right" type="button" class="m-btn btn-steer"><span>→</span><span class="text-xs">يمين</span></button>
+      <button id="btn-left" type="button" class="m-btn btn-steer"><span>←</span><span class="text-xs">يسار</span></button>
+      <button id="btn-jump" type="button" class="m-btn btn-jump"><span>⬆️</span><span class="text-xs">قفز</span></button>
+      <button id="btn-turbo" type="button" class="m-btn btn-turbo"><span>🔥</span><span class="text-xs">نيترو</span></button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const wrap = document.getElementById('canvas-wrap');
+      const overlay = document.getElementById('overlay-banner');
+      const overlayTitle = document.getElementById('overlay-title');
+      const overlaySub = document.getElementById('overlay-sub');
+      const leaderboardEl = document.getElementById('leaderboard-list');
+      const statusMsg = document.getElementById('status-msg');
+      const missionPill = document.getElementById('mission-pill');
+      const missionProg = document.getElementById('mission-prog');
+      const badgeVal = document.getElementById('badge-val');
+      const stageEl = document.getElementById('stage-val');
+      const scoreEl = document.getElementById('score-val');
+      const speedEl = document.getElementById('speed-val');
+      const livesEl = document.getElementById('lives-val');
+      const bestEl = document.getElementById('best-val');
+      const pauseBtn = document.getElementById('pause-btn');
+      const soundBtn = document.getElementById('sound-btn');
+      const weatherBtn = document.getElementById('weather-btn');
+      const musicBtn = document.getElementById('music-btn');
+      const pickMusicBtn = document.getElementById('pick-music-btn');
+      const shareBtn = document.getElementById('share-btn');
+      const musicFileInput = document.getElementById('music-file');
+      const bgMusic = document.getElementById('bg-music');
+
+      if (typeof THREE === 'undefined') {
+        overlayTitle.textContent = 'تعذّر تحميل 3D';
+        overlaySub.textContent = 'تأكد من الاتصال بالإنترنت لتحميل مكتبة Three.js';
+        document.getElementById('start-btn').classList.add('hidden');
+        return;
+      }
+
+      const LEADERBOARD_KEY = 'crazy_car_3d_shiko_lb_v1';
+      let leaderboard = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem(LEADERBOARD_KEY) || '[]');
+        if (Array.isArray(raw)) leaderboard = raw.filter(x => typeof x.score === 'number');
+      } catch (e) {}
+
+      function renderLeaderboard() {
+        if (!leaderboard.length) {
+          leaderboardEl.innerHTML = '<li class="text-slate-400">لا توجد جولات بعد</li>';
+          bestEl.textContent = '0';
+          return;
+        }
+        leaderboard.sort((a, b) => b.score - a.score);
+        leaderboard = leaderboard.slice(0, 5);
+        bestEl.textContent = String(leaderboard[0].score);
+        leaderboardEl.innerHTML = leaderboard.map(e =>
+          '<li class="flex justify-between"><span>' + e.skin + ' • م' + e.stage + '</span><span class="text-amber-300">' + e.score + ' 🪙</span></li>'
+        ).join('');
+      }
+      function recordScore(finalScore, finalStage, skinName) {
+        if (finalScore <= 0) return;
+        leaderboard.push({ score: finalScore, stage: finalStage, skin: skinName || 'نيون وردي' });
+        leaderboard.sort((a, b) => b.score - a.score);
+        leaderboard = leaderboard.slice(0, 5);
+        try { localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(leaderboard)); } catch (e) {}
+        renderLeaderboard();
+      }
+      renderLeaderboard();
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x040714);
+      scene.fog = new THREE.FogExp2(0x070d24, 0.017);
+
+      const camera = new THREE.PerspectiveCamera(64, Math.max(1, wrap.clientWidth) / Math.max(1, wrap.clientHeight), 0.1, 240);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(wrap.clientWidth || window.innerWidth, wrap.clientHeight || window.innerHeight);
+      wrap.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight(0x64748b, 0.6);
+      scene.add(ambientLight);
+      const dirLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
+      dirLight.position.set(14, 24, 12);
+      scene.add(dirLight);
+      const neonLight = new THREE.PointLight(0xf472b6, 2.5, 55);
+      neonLight.position.set(0, 8, -12);
+      scene.add(neonLight);
+
+      const starGeo = new THREE.BufferGeometry();
+      const starPts = [];
+      for (let s = 0; s < 260; s++) starPts.push((Math.random() - 0.5) * 180, Math.random() * 55 + 12, -Math.random() * 190 - 10);
+      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPts, 3));
+      const skyStars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.75 }));
+      scene.add(skyStars);
+
+      // مطر ليلي خفيف
+      const rainGeo = new THREE.BufferGeometry();
+      const rainPts = [];
+      for (let r = 0; r < 420; r++) {
+        rainPts.push((Math.random() - 0.5) * 34, Math.random() * 24, (Math.random() - 0.5) * 90 - 15);
+      }
+      rainGeo.setAttribute('position', new THREE.Float32BufferAttribute(rainPts, 3));
+      const rainPoints = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x93c5fd, size: 0.22, transparent: true, opacity: 0.65 }));
+      rainPoints.visible = false;
+      scene.add(rainPoints);
+
+      const sun = new THREE.Mesh(new THREE.CircleGeometry(15, 40), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      sun.position.set(0, 18, -145);
+      scene.add(sun);
+
+      const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 240), new THREE.MeshStandardMaterial({ color: 0x0b1120, roughness: 0.35, metalness: 0.45 }));
+      road.rotation.x = -Math.PI / 2;
+      road.position.z = -80;
+      scene.add(road);
+
+      let shikoTex = null;
+      try {
+        const tCanvas = document.createElement('canvas');
+        tCanvas.width = 512; tCanvas.height = 1024;
+        const ctx = tCanvas.getContext('2d');
+        [170, 510, 850].forEach(y => {
+          ctx.save(); ctx.translate(256, y); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.font = '900 118px Cairo, Arial, sans-serif'; ctx.lineWidth = 14; ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.strokeText('شيكو', 0, 0);
+          const grad = ctx.createLinearGradient(-150, -50, 150, 50);
+          grad.addColorStop(0, '#fde047'); grad.addColorStop(0.5, '#f472b6'); grad.addColorStop(1, '#38bdf8');
+          ctx.fillStyle = grad; ctx.fillText('شيكو', 0, 0); ctx.restore();
+        });
+        shikoTex = new THREE.CanvasTexture(tCanvas);
+        shikoTex.wrapS = THREE.ClampToEdgeWrapping; shikoTex.wrapT = THREE.RepeatWrapping; shikoTex.repeat.set(1, 7);
+        const shikoPlane = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 230), new THREE.MeshBasicMaterial({ map: shikoTex, transparent: true, opacity: 0.9, depthWrite: false }));
+        shikoPlane.rotation.x = -Math.PI / 2; shikoPlane.position.set(0, 0.04, -80); scene.add(shikoPlane);
+      } catch (e) {}
+
+      function createHazardTexture(colA, colB) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+        const ctx = c.getContext('2d'); ctx.fillStyle = colA; ctx.fillRect(0, 0, 256, 64); ctx.fillStyle = colB;
+        for (let x = -64; x < 320; x += 48) {
+          ctx.beginPath(); ctx.moveTo(x, 64); ctx.lineTo(x + 24, 64); ctx.lineTo(x + 56, 0); ctx.lineTo(x + 32, 0); ctx.closePath(); ctx.fill();
+        }
+        const tex = new THREE.CanvasTexture(c); tex.wrapS = THREE.RepeatWrapping; return tex;
+      }
+      const yellowHazardTex = createHazardTexture('#facc15', '#111827');
+      const redHazardTex = createHazardTexture('#ef4444', '#f8fafc');
+
+      const edgeGeo = new THREE.BoxGeometry(0.45, 0.35, 240);
+      const leftEdge = new THREE.Mesh(edgeGeo, new THREE.MeshBasicMaterial({ color: 0x22d3ee })); leftEdge.position.set(-6.4, 0.15, -80);
+      const rightEdge = new THREE.Mesh(edgeGeo, new THREE.MeshBasicMaterial({ color: 0xf472b6 })); rightEdge.position.set(6.4, 0.15, -80);
+      scene.add(leftEdge, rightEdge);
+
+      const laneStripes = [];
+      const stripeGeo = new THREE.BoxGeometry(0.28, 0.08, 5.5);
+      const stripeMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      for (let i = 0; i < 24; i++) [-2.1, 2.1].forEach(lx => {
+        const st = new THREE.Mesh(stripeGeo, stripeMat); st.position.set(lx, 0.06, -i * 9); scene.add(st); laneStripes.push(st);
+      });
+
+      const pillars = [];
+      const poleGeo = new THREE.BoxGeometry(0.42, 8.8, 0.42);
+      const armGeo = new THREE.BoxGeometry(2.6, 0.25, 0.25);
+      const lampGeo = new THREE.BoxGeometry(0.9, 0.2, 0.45);
+      const lampMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      for (let p = 0; p < 16; p++) {
+        const lg = new THREE.Group();
+        const lp = new THREE.Mesh(poleGeo, new THREE.MeshBasicMaterial({ color: 0x1e293b })); lp.position.y = 4.4;
+        const la = new THREE.Mesh(armGeo, new THREE.MeshBasicMaterial({ color: 0x334155 })); la.position.set(1.2, 8.7, 0);
+        const lb = new THREE.Mesh(lampGeo, lampMat); lb.position.set(2.1, 8.55, 0);
+        lg.add(lp, la, lb); lg.position.set(-9.2, 0, -p * 13);
+        const rg = new THREE.Group();
+        const rp = new THREE.Mesh(poleGeo, new THREE.MeshBasicMaterial({ color: 0x1e293b })); rp.position.y = 4.4;
+        const ra = new THREE.Mesh(armGeo, new THREE.MeshBasicMaterial({ color: 0x334155 })); ra.position.set(-1.2, 8.7, 0);
+        const rb = new THREE.Mesh(lampGeo, lampMat); rb.position.set(-2.1, 8.55, 0);
+        rg.add(rp, ra, rb); rg.position.set(9.2, 0, -p * 13);
+        scene.add(lg, rg); pillars.push(lg, rg);
+      }
+
+      const car = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xff2e93, emissive: 0x1a0210, roughness: 0.45, metalness: 0.35 });
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.75, 4.1), bodyMat); chassis.position.y = 0.85; car.add(chassis);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.6, 2.0), new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x083344, roughness: 0.15, metalness: 0.8 }));
+      cabin.position.set(0, 1.45, -0.15); car.add(cabin);
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.18, 0.65), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      spoiler.position.set(0, 1.55, 1.85); car.add(spoiler);
+
+      const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      [-0.68, 0.68].forEach(hx => {
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.14), bulbMat); bulb.position.set(hx, 0.85, -2.08); car.add(bulb);
+      });
+
+      const flameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.2, 12), new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.85 }));
+      flameMesh.rotation.x = Math.PI / 2; flameMesh.position.set(0, 0.85, 3.15); flameMesh.visible = false; car.add(flameMesh);
+
+      const shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 14), new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.35 }));
+      shieldMesh.position.set(0, 1.1, 0); shieldMesh.visible = false; car.add(shieldMesh);
+
+      const wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 16); wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.8 });
+      const wheels = [];
+      [[-1.18, 0.55, 1.3], [1.18, 0.55, 1.3], [-1.18, 0.55, -1.3], [1.18, 0.55, -1.3]].forEach(pos => {
+        const w = new THREE.Mesh(wheelGeo, wheelMat); w.position.set(pos[0], pos[1], pos[2]); car.add(w); wheels.push(w);
+      });
+      scene.add(car);
+
+      // 0: ليلي، 1: مطر ليلي، 2: غروب، 3: نيون
+      let weatherMode = 0;
+      const weatherIcons = ['🌙', '🌧️', '🌅', '🌆'];
+      function applyWeatherMode() {
+        rainPoints.visible = false;
+        if (weatherMode === 0) {
+          scene.background = new THREE.Color(0x040714); scene.fog = new THREE.FogExp2(0x070d24, 0.017);
+          ambientLight.color.setHex(0x64748b); ambientLight.intensity = 0.6; sun.material.color.setHex(0xf8fafc); skyStars.visible = true;
+        } else if (weatherMode === 1) {
+          scene.background = new THREE.Color(0x081326); scene.fog = new THREE.FogExp2(0x0c1b33, 0.022);
+          ambientLight.color.setHex(0x93c5fd); ambientLight.intensity = 0.65; sun.material.color.setHex(0x93c5fd); skyStars.visible = false; rainPoints.visible = true;
+        } else if (weatherMode === 2) {
+          scene.background = new THREE.Color(0x3b1228); scene.fog = new THREE.FogExp2(0x5c1d33, 0.015);
+          ambientLight.color.setHex(0xfdba74); ambientLight.intensity = 0.95; sun.material.color.setHex(0xf97316); skyStars.visible = false;
+        } else {
+          scene.background = new THREE.Color(0x14082b); scene.fog = new THREE.FogExp2(0x1d0b3d, 0.014);
+          ambientLight.color.setHex(0xffd6f5); ambientLight.intensity = 1.05; sun.material.color.setHex(0xff5e9e); skyStars.visible = false;
+        }
+        weatherBtn.textContent = weatherIcons[weatherMode];
+      }
+      applyWeatherMode();
+
+      let currentSkinName = 'نيون وردي';
+      document.querySelectorAll('.skin-dot').forEach(dot => {
+        dot.addEventListener('click', () => {
+          document.querySelectorAll('.skin-dot').forEach(d => d.classList.remove('active'));
+          dot.classList.add('active');
+          bodyMat.color.setHex(parseInt(dot.getAttribute('data-color'), 16));
+          bodyMat.emissive.setHex(parseInt(dot.getAttribute('data-emissive'), 16));
+          currentSkinName = dot.getAttribute('data-name') || 'نيون وردي';
+        });
+      });
+
+      // صوت + موتور تفاعلي + اهتزاز خفيف للموبايل
+      let audioCtx = null, soundOn = true, musicOn = true;
+      function ensureAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      }
+      function vibrate(ms) {
+        try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
+      }
+      function playTone(freq, dur, type, vol) {
+        if (!soundOn) return;
+        try {
+          ensureAudio();
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+          osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now); gain.gain.exponentialRampToValueAtTime(vol || 0.04, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain); gain.connect(audioCtx.destination); osc.start(now); osc.stop(now + dur + 0.02);
+        } catch (e) {}
+      }
+      function startMusic() { if (bgMusic && musicOn) { bgMusic.volume = 0.65; bgMusic.play().catch(() => {}); } }
+      function stopMusic() { if (bgMusic) bgMusic.pause(); }
+      pickMusicBtn.addEventListener('click', () => musicFileInput.click());
+      musicFileInput.addEventListener('change', e => {
+        const file = e.target.files[0]; if (!file) return;
+        bgMusic.src = URL.createObjectURL(file); musicOn = true; startMusic();
+      });
+
+      function createGoldCoin() {
+        const coin = new THREE.Group();
+        const discGeo = new THREE.CylinderGeometry(0.82, 0.82, 0.18, 22); discGeo.rotateX(Math.PI / 2);
+        coin.add(new THREE.Mesh(discGeo, new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x78350f, roughness: 0.2, metalness: 0.9 })));
+        coin.add(new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.09, 8, 22), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0x92400e, roughness: 0.15, metalness: 0.95 })));
+        return coin;
+      }
+      function createRamp() {
+        const g = new THREE.Group();
+        const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.7, 5.2), new THREE.MeshStandardMaterial({ map: yellowHazardTex, roughness: 0.4 }));
+        ramp.position.set(0, 0.55, 0); ramp.rotation.x = 0.24;
+        g.add(ramp);
+        g.userData = { isRamp: true, wHalf: 2.1 };
+        return g;
+      }
+      function createBossTruck() {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 7.5), new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0x450a0a, roughness: 0.35, metalness: 0.65 }));
+        body.position.y = 1.9; g.add(body);
+        const grill = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.8, 0.3), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+        grill.position.set(0, 1.3, 3.8); g.add(grill);
+        [-1.9, 1.9].forEach(wx => [-2.4, 0, 2.4].forEach(wz => {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.6, 14), wheelMat);
+          w.rotation.z = Math.PI / 2; w.position.set(wx, 0.75, wz); g.add(w);
+        }));
+        g.userData = { h: 3.2, wHalf: 3.2, isBoss: true, extraSpeed: -0.15 };
+        return g;
+      }
+      function createConcreteBarrier() {
+        const g = new THREE.Group();
+        const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.65, 1.0), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 })); base.position.y = 0.325;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.72), new THREE.MeshStandardMaterial({ map: yellowHazardTex, roughness: 0.5 })); top.position.y = 0.92;
+        g.add(base, top); g.userData = { h: 1.25, wHalf: 1.95, extraSpeed: 0 }; return g;
+      }
+      function createTrafficCone() {
+        const g = new THREE.Group();
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.0, 18), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x431407, roughness: 0.35 })); cone.position.y = 1.15;
+        g.add(cone); g.userData = { h: 1.55, wHalf: 1.5, extraSpeed: 0 }; return g;
+      }
+      function createMetalRoadblock() {
+        const g = new THREE.Group();
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.68, 0.28), new THREE.MeshStandardMaterial({ map: redHazardTex, roughness: 0.4 })); plank.position.set(0, 1.05, 0);
+        g.add(plank); g.userData = { h: 1.35, wHalf: 2.8, extraSpeed: 0 }; return g;
+      }
+      function createRivalCar(laneX) {
+        const palette = [0xef4444, 0x3b82f6, 0xeab308, 0x22c55e];
+        const col = palette[Math.floor(Math.random() * palette.length)];
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.75, 4.0), new THREE.MeshStandardMaterial({ color: col, roughness: 0.3, metalness: 0.6 })); body.position.y = 0.85; g.add(body);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.55, 1.85), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.8 })); cab.position.set(0, 1.42, -0.1); g.add(cab);
+        const weave = Math.random() < 0.35 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+        g.userData = { h: 1.5, wHalf: 1.95, isRival: true, baseLane: laneX, weave, weavePhase: Math.random() * Math.PI * 2, extraSpeed: (Math.random() - 0.35) * 0.28 };
+        return g;
+      }
+
+      let running = false, paused = false, score = 0, lives = 3, stage = 1, speed = 0.76;
+      let turboTimer = 0, magnetTimer = 0, shieldTimer = 0, invulnTimer = 0, bossSpawnedForStage = 0;
+      let coinsCollectedRun = 0, rivalsDodgedRun = 0, missionIndex = 0;
+      const missions = [
+        { text: 'اجمع 150 عملة', target: 150, badge: 'صياد العملات 🪙' },
+        { text: 'تفادَ 10 عربيات منافسة', target: 10, badge: 'ملك الطريق 🏎️' },
+        { text: 'اجمع 350 عملة', target: 350, badge: 'أسطورة شيكو 🏆' }
+      ];
+      let carVx = 0, carVy = 0;
+      const keys = { left: false, right: false, turbo: false };
+      let obstacles = [], stars = [], particles = [], magnetOrb = null, shieldOrb = null;
+      let spawnCooldown = 20, recordedThisRun = false, engineTick = 0;
+
+      let touchStartX = null, touchStartY = null, swipeDir = 0, swipeTimer = 0;
+      wrap.addEventListener('touchstart', e => {
+        if (e.target.closest('button')) return;
+        touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      wrap.addEventListener('touchmove', e => {
+        if (touchStartX === null || !running || paused) return;
+        const dx = e.touches[0].clientX - touchStartX, dy = e.touches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 22 && Math.abs(dx) > Math.abs(dy)) {
+          swipeDir = dx > 0 ? 1 : -1; swipeTimer = 14; touchStartX = e.touches[0].clientX; touchStartY = e.touches[0].clientY;
+        } else if (dy < -36 && Math.abs(dy) > Math.abs(dx)) {
+          triggerJump(); touchStartY = e.touches[0].clientY;
+        }
+      }, { passive: true });
+      wrap.addEventListener('touchend', () => { touchStartX = null; touchStartY = null; });
+
+      function updateMissionHUD() {
+        const m = missions[missionIndex % missions.length];
+        const cur = (missionIndex % missions.length === 1) ? rivalsDodgedRun : coinsCollectedRun;
+        missionPill.innerHTML = '🎯 مهمة: ' + m.text + ' (<span id="mission-prog">' + Math.min(cur, m.target) + '/' + m.target + '</span>)';
+        if (cur >= m.target) {
+          badgeVal.textContent = m.badge;
+          score += 100; scoreEl.textContent = String(score);
+          missionIndex++;
+          playTone(880, 0.22, 'triangle', 0.06);
+          statusMsg.textContent = '🏅 إنجاز جديد: ' + m.badge + ' (+100 🪙)';
+        }
+      }
+
+      function spawnBurst(pos, color, count) {
+        const geo = new THREE.BoxGeometry(0.32, 0.32, 0.32);
+        const mat = new THREE.MeshBasicMaterial({ color });
+        for (let i = 0; i < count; i++) {
+          const p = new THREE.Mesh(geo, mat); p.position.copy(pos);
+          p.userData = { vx: (Math.random() - 0.5) * 0.45, vy: Math.random() * 0.35 + 0.08, vz: (Math.random() - 0.5) * 0.45, life: 24 };
+          scene.add(p); particles.push(p);
+        }
+      }
+      function clearEntities() {
+        obstacles.forEach(o => scene.remove(o)); stars.forEach(s => scene.remove(s)); particles.forEach(p => scene.remove(p));
+        if (magnetOrb) scene.remove(magnetOrb); if (shieldOrb) scene.remove(shieldOrb);
+        obstacles = []; stars = []; particles = []; magnetOrb = null; shieldOrb = null;
+      }
+      function resetGame() {
+        clearEntities();
+        score = 0; lives = 3; stage = 1; speed = 0.76; bossSpawnedForStage = 0;
+        coinsCollectedRun = 0; rivalsDodgedRun = 0; missionIndex = 0;
+        turboTimer = 0; magnetTimer = 0; shieldTimer = 0; invulnTimer = 0;
+        paused = false; recordedThisRun = false; pauseBtn.textContent = '⏸️';
+        car.position.set(0, 0, 0); car.rotation.set(0, 0, 0); carVx = 0; carVy = 0; spawnCooldown = 20;
+        stageEl.textContent = '1'; scoreEl.textContent = '0'; livesEl.textContent = '3'; speedEl.textContent = '1.0x';
+        updateMissionHUD();
+      }
+      function triggerJump() {
+        if (!running || paused) return;
+        if (car.position.y <= 0.05) { carVy = 0.38; playTone(460, 0.12, 'triangle', 0.045); }
+      }
+      function spawnWave() {
+        const lanes = [-4.2, 0, 4.2];
+        // زعيم كل 5 مراحل
+        if (stage >= 5 && stage % 5 === 0 && bossSpawnedForStage !== stage) {
+          bossSpawnedForStage = stage;
+          const boss = createBossTruck(); boss.position.set(0, 0, -145);
+          scene.add(boss); obstacles.push(boss);
+          statusMsg.textContent = '🚨 تحذير! شاحنة الزعيم قادمة في المرحلة ' + stage + '!';
+          return;
+        }
+        const obsLane = lanes[Math.floor(Math.random() * lanes.length)];
+        const r = Math.random();
+        let obs;
+        if (r < 0.16) {
+          obs = createRamp(); obs.position.set(obsLane, 0, -125);
+          // عملات علوية فوق المنحدر
+          for (let c = 0; c < 3; c++) {
+            const coin = createGoldCoin(); coin.position.set(obsLane, 3.6 + c * 0.4, -122 - c * 6);
+            scene.add(coin); stars.push(coin);
+          }
+        } else if (r < 0.48) { obs = createRivalCar(obsLane); obs.position.set(obsLane, 0, -135); }
+        else if (r < 0.68) { obs = createConcreteBarrier(); obs.position.set(obsLane, 0, -125); }
+        else if (r < 0.86) { obs = createTrafficCone(); obs.position.set(obsLane, 0, -125); }
+        else { obs = createMetalRoadblock(); obs.position.set(obsLane === 4.2 ? 2.1 : (obsLane === -4.2 ? -2.1 : 0), 0, -125); }
+        scene.add(obs); obstacles.push(obs);
+
+        const coin = createGoldCoin(); coin.position.set(lanes[Math.floor(Math.random() * lanes.length)], 1.35, -108);
+        scene.add(coin); stars.push(coin);
+
+        if (!magnetOrb && Math.random() < 0.22) {
+          magnetOrb = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.25, 10, 20), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+          magnetOrb.position.set(lanes[Math.floor(Math.random() * lanes.length)], 1.4, -135); scene.add(magnetOrb);
+        }
+        if (!shieldOrb && Math.random() < 0.14) {
+          shieldOrb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.8, 0), new THREE.MeshBasicMaterial({ color: 0x34d399, wireframe: true }));
+          shieldOrb.position.set(lanes[Math.floor(Math.random() * lanes.length)], 1.4, -142); scene.add(shieldOrb);
+        }
+      }
+
+      function update() {
+        for (let k = particles.length - 1; k >= 0; k--) {
+          const p = particles[k]; p.position.x += p.userData.vx; p.position.y += p.userData.vy; p.position.z += p.userData.vz;
+          p.userData.vy -= 0.015; p.userData.life--;
+          if (p.userData.life <= 0) { scene.remove(p); particles.splice(k, 1); }
+        }
+        if (rainPoints.visible) {
+          const pos = rainGeo.attributes.position;
+          for (let i = 1; i < pos.count * 3; i += 3) {
+            pos.array[i] -= 1.25;
+            if (pos.array[i] < 0) pos.array[i] = 24;
+          }
+          pos.needsUpdate = true;
+        }
+        if (!running || paused) return;
+
+        if (turboTimer > 0) turboTimer--; if (magnetTimer > 0) magnetTimer--; if (shieldTimer > 0) shieldTimer--;
+        if (invulnTimer > 0) invulnTimer--; if (swipeTimer > 0) swipeTimer--; else swipeDir = 0;
+
+        const isTurbo = turboTimer > 0 || keys.turbo;
+        flameMesh.visible = isTurbo; if (isTurbo) flameMesh.scale.y = 0.8 + Math.random() * 0.55;
+        shieldMesh.visible = shieldTimer > 0; if (shieldMesh.visible) shieldMesh.rotation.y += 0.05;
+        car.visible = invulnTimer > 0 ? (Math.floor(invulnTimer / 5) % 2 === 0) : true;
+
+        const activeSpeed = speed + (isTurbo ? 0.52 : 0);
+        speed = Math.min(1.85, speed + 0.00022);
+        speedEl.textContent = (activeSpeed / 0.76).toFixed(1) + 'x';
+
+        // صوت موتور تفاعلي خفيف
+        engineTick++;
+        if (engineTick % (isTurbo ? 7 : 14) === 0) playTone(isTurbo ? 165 : 95, 0.06, 'sawtooth', isTurbo ? 0.018 : 0.008);
+
+        const newStage = Math.floor(score / 300) + 1;
+        if (newStage !== stage) {
+          stage = newStage; stageEl.textContent = String(stage);
+          weatherMode = (stage - 1) % 4; applyWeatherMode();
+          statusMsg.textContent = '🏁 المرحلة ' + stage + '!';
+        }
+
+        carVx = 0;
+        if (keys.left || swipeDir === -1) carVx = -0.24;
+        if (keys.right || swipeDir === 1) carVx = 0.24;
+        car.position.x = Math.max(-5.0, Math.min(5.0, car.position.x + carVx));
+        car.rotation.z = -carVx * 0.85;
+
+        carVy -= 0.017; car.position.y += carVy;
+        if (car.position.y <= 0) { car.position.y = 0; carVy = 0; }
+
+        wheels.forEach(w => w.rotation.x -= activeSpeed * 0.45);
+        if (shikoTex) shikoTex.offset.y -= activeSpeed * 0.022;
+        laneStripes.forEach(st => { st.position.z += activeSpeed * 1.45; if (st.position.z > 12) st.position.z -= 216; });
+        pillars.forEach(pl => { pl.position.z += activeSpeed * 1.45; if (pl.position.z > 12) pl.position.z -= 208; });
+
+        spawnCooldown--;
+        if (spawnCooldown <= 0) { spawnWave(); spawnCooldown = Math.max(24, 50 - Math.floor(score / 180)); }
+
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          o.position.z += Math.max(0.35, activeSpeed + (o.userData.extraSpeed || 0)) * 1.45;
+          if (o.userData.isRival && o.userData.weave && o.position.z < -28) {
+            o.userData.weavePhase += 0.025;
+            o.position.x = Math.max(-4.5, Math.min(4.5, o.userData.baseLane + Math.sin(o.userData.weavePhase) * 1.45));
+          }
+          const hitZ = Math.abs(o.position.z - car.position.z) < (o.userData.isBoss ? 4.4 : (o.userData.isRival ? 2.7 : 2.1));
+          const hitX = Math.abs(o.position.x - car.position.x) < (o.userData.wHalf || 1.9);
+
+          if (o.userData.isRamp && hitZ && hitX && car.position.y < 1.2) {
+            carVy = 0.56; score += 35; scoreEl.textContent = String(score);
+            playTone(680, 0.16, 'triangle', 0.05); vibrate(25);
+            statusMsg.textContent = '🚀 قفزة منحدر! +35 🪙';
+            scene.remove(o); obstacles.splice(i, 1); continue;
+          }
+
+          if (!o.userData.isRamp && hitZ && hitX && car.position.y < (o.userData.h || 1.3)) {
+            if (shieldTimer > 0) {
+              shieldTimer = 0; invulnTimer = 35;
+              spawnBurst(o.position, 0x34d399, 12); playTone(520, 0.16, 'triangle', 0.05); vibrate(30);
+              scene.remove(o); obstacles.splice(i, 1); continue;
+            }
+            if (invulnTimer === 0) {
+              lives = Math.max(0, lives - 1); livesEl.textContent = String(lives); invulnTimer = 65;
+              spawnBurst(o.position, 0xff1e56, 14); playTone(190, 0.2, 'sawtooth', 0.05); vibrate(90);
+              scene.remove(o); obstacles.splice(i, 1);
+              if (lives === 0) {
+                running = false;
+                if (!recordedThisRun) { recordedThisRun = true; recordScore(score, stage, currentSkinName); }
+                overlayTitle.textContent = 'انتهى السباق!';
+                overlaySub.innerHTML = 'نقاطك: ' + score + ' 🪙 • أعلى نتيجة: <span id="best-val">' + bestEl.textContent + '</span> • شارة: ' + badgeVal.textContent;
+                overlay.classList.remove('hidden');
+              }
+              continue;
+            }
+          }
+          if (o.position.z > 16) {
+            if (o.userData.isRival) { rivalsDodgedRun++; updateMissionHUD(); }
+            score += o.userData.isBoss ? 120 : (o.userData.isRival ? 15 : 5);
+            scoreEl.textContent = String(score);
+            scene.remove(o); obstacles.splice(i, 1);
+          }
+        }
+
+        for (let j = stars.length - 1; j >= 0; j--) {
+          const s = stars[j]; s.position.z += activeSpeed * 1.45; s.rotation.y += 0.09;
+          if (magnetTimer > 0 && s.position.z > -48) {
+            s.position.x += (car.position.x - s.position.x) * 0.16; s.position.y += (car.position.y + 1.1 - s.position.y) * 0.16;
+          }
+          if (Math.abs(s.position.z - car.position.z) < 2.2 && Math.abs(s.position.x - car.position.x) < 2.0 && Math.abs(s.position.y - (car.position.y + 1.0)) < 1.9) {
+            score += 25; coinsCollectedRun++; scoreEl.textContent = String(score); updateMissionHUD();
+            spawnBurst(s.position, 0xfde047, 7); playTone(760, 0.12, 'sine', 0.05);
+            scene.remove(s); stars.splice(j, 1); continue;
+          }
+          if (s.position.z > 16) { scene.remove(s); stars.splice(j, 1); }
+        }
+
+        if (magnetOrb) {
+          magnetOrb.position.z += activeSpeed * 1.45; magnetOrb.rotation.x += 0.06;
+          if (Math.abs(magnetOrb.position.z - car.position.z) < 2.3 && Math.abs(magnetOrb.position.x - car.position.x) < 2.1) {
+            magnetTimer = 360; playTone(620, 0.16, 'triangle', 0.05); statusMsg.textContent = '🧲 المغناطيس شغّال!';
+            scene.remove(magnetOrb); magnetOrb = null;
+          } else if (magnetOrb.position.z > 16) { scene.remove(magnetOrb); magnetOrb = null; }
+        }
+        if (shieldOrb) {
+          shieldOrb.position.z += activeSpeed * 1.45; shieldOrb.rotation.y += 0.06;
+          if (Math.abs(shieldOrb.position.z - car.position.z) < 2.3 && Math.abs(shieldOrb.position.x - car.position.x) < 2.1) {
+            shieldTimer = 480; playTone(540, 0.18, 'sine', 0.05); statusMsg.textContent = '🛡️ الدرع مفعّل!';
+            scene.remove(shieldOrb); shieldOrb = null;
+          } else if (shieldOrb.position.z > 16) { scene.remove(shieldOrb); shieldOrb = null; }
+        }
+
+        camera.position.x += ((car.position.x * 0.52) - camera.position.x) * 0.09;
+        camera.position.y = 5.4 + car.position.y * 0.35;
+        camera.position.z = 8.9;
+        camera.lookAt(car.position.x * 0.32, 1.3, -18);
+      }
+
+      function animate() { update(); renderer.render(scene, camera); requestAnimationFrame(animate); }
+
+      function bindHold(id, keyName) {
+        const btn = document.getElementById(id);
+        const down = e => { e.preventDefault(); keys[keyName] = true; btn.classList.add('pressed'); };
+        const up = () => { keys[keyName] = false; btn.classList.remove('pressed'); };
+        btn.addEventListener('pointerdown', down); btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', up); btn.addEventListener('pointerleave', up);
+      }
+      bindHold('btn-left', 'left'); bindHold('btn-right', 'right'); bindHold('btn-turbo', 'turbo');
+
+      document.getElementById('btn-jump').addEventListener('pointerdown', e => { e.preventDefault(); triggerJump(); });
+      document.getElementById('start-btn').addEventListener('click', () => { resetGame(); running = true; overlay.classList.add('hidden'); startMusic(); });
+      shareBtn.addEventListener('click', () => {
+        const txt = encodeURIComponent('تحداني في لعبة السيارة المجنونة 3D — طريق شيكو! نتيجتي: ' + score + ' 🪙 (المرحلة ' + stage + ')');
+        window.open('https://wa.me/?text=' + txt, '_blank');
+      });
+      pauseBtn.addEventListener('click', () => {
+        if (!running) return; paused = !paused; pauseBtn.textContent = paused ? '▶️' : '⏸️';
+        if (paused) stopMusic(); else startMusic();
+      });
+      weatherBtn.addEventListener('click', () => { weatherMode = (weatherMode + 1) % 4; applyWeatherMode(); });
+      soundBtn.addEventListener('click', () => { soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔇'; });
+      musicBtn.addEventListener('click', () => { musicOn = !musicOn; if (musicOn) startMusic(); else stopMusic(); });
+
+      window.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+        if (e.key === 'Shift') keys.turbo = true;
+        if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') { e.preventDefault(); triggerJump(); }
+      });
+      window.addEventListener('keyup', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+        if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+        if (e.key === 'Shift') keys.turbo = false;
+      });
+
+      function onResize() {
+        const w = Math.max(1, wrap.clientWidth); const h = Math.max(1, wrap.clientHeight);
+        camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
+      }
+      window.addEventListener('resize', onResize); onResize(); animate();
+    })();
+  </script>
+</body>
+</html>
+"""
+
+with open("السيارة_المجنونة_3D_طريق_شيكو_v8_mobile.html", "w", encoding="utf-8") as f:
+    f.write(mobile_v8)
+print("Saved v8:", os.path.getsize("السيارة_المجنونة_3D_طريق_شيكو_v8_mobile.html"))
+
